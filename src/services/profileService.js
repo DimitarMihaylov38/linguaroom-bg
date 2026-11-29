@@ -46,3 +46,23 @@ export async function saveAvatarUrl(userId, avatarUrl) {
 
   return data;
 }
+
+
+export async function getProfilesByIds(userIds) {
+  if (!userIds || userIds.length === 0) {
+    return [];
+  }
+
+  const uniqueIds = [...new Set(userIds)];
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, avatar_url')
+    .in('id', uniqueIds);
+
+  if (error) {
+    throw error;
+  }
+
+  return data || [];
+}

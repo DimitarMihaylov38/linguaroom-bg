@@ -1,7 +1,6 @@
-
 {
   "expo": {
-    "name": "linguaroom-bg",
+    "name": "LinguaRoom BG",
     "slug": "linguaroom-bg",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,8 +9,11 @@
     "ios": {
       "supportsTablet": true
     },
-    "android": {
-      "softwareKeyboardLayoutMode": "resize",
+    
+"android": {
+  "package": "com.dimitarmihaylov38.linguaroombg",
+  "softwareKeyboardLayoutMode": "resize",
+
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -24,7 +26,11 @@
     },
     "plugins": [
       "expo-sqlite"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "dab61acb-42b2-4f09-8073-26698d277ed1"
+      }
+    }
   }
 }
-

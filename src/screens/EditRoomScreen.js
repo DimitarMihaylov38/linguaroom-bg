@@ -21,39 +21,80 @@ export default function EditRoomScreen({ route, navigation }) {
   const [level, setLevel] = useState(room.level);
   const [saving, setSaving] = useState(false);
 
-  const handleSave = async () => {
-    if (name.trim().length < 3 || name.trim().length > 80) {
-      Alert.alert('Грешка', 'Името трябва да е между 3 и 80 символа.');
-      return;
-    }
+ 
+const handleSave = async () => {
+  if (saving) {
+    return;
+  }
 
-    if (description.length > 500) {
-      Alert.alert('Грешка', 'Описанието не може да надвишава 500 символа.');
-      return;
-    }
+  const cleanName = name.trim().replace(/\s+/g, ' ');
+  const cleanDescription = description.trim();
 
-    try {
-      setSaving(true);
+  if (name.length > 0 && cleanName.length === 0) {
+    Alert.alert(
+      'Невалидно име',
+      'Името не може да съдържа само интервали.'
+    );
+    return;
+  }
 
-      await updateRoom(room.id, {
-        name,
-        description,
-        language,
-        level,
-      });
+  if (cleanName.length < 3 || cleanName.length > 80) {
+    Alert.alert(
+      'Невалидно име',
+      'Името трябва да бъде между 3 и 80 символа.'
+    );
+    return;
+  }
 
-      Alert.alert('Успешно', 'Промените са запазени.', [
+  if (
+    description.length > 0 &&
+    cleanDescription.length === 0
+  ) {
+    Alert.alert(
+      'Невалидно описание',
+      'Описанието не може да съдържа само интервали.'
+    );
+    return;
+  }
+
+  if (cleanDescription.length > 500) {
+    Alert.alert(
+      'Невалидно описание',
+      'Описанието не може да надвишава 500 символа.'
+    );
+    return;
+  }
+
+  try {
+    setSaving(true);
+
+    await updateRoom(room.id, {
+      name: cleanName,
+      description: cleanDescription,
+      language,
+      level,
+    });
+
+    Alert.alert(
+      'Успешно',
+      'Промените са запазени.',
+      [
         {
           text: 'OK',
           onPress: () => navigation.goBack(),
         },
-      ]);
-    } catch (error) {
-      Alert.alert('Грешка', error.message || 'Неуспешно записване.');
-    } finally {
-      setSaving(false);
-    }
-  };
+      ]
+    );
+  } catch (error) {
+    Alert.alert(
+      'Грешка',
+      error.message || 'Неуспешно записване.'
+    );
+  } finally {
+    setSaving(false);
+  }
+};
+
 
   return (
     <KeyboardAwareScrollView

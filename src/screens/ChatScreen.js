@@ -2,8 +2,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Alert,
   FlatList,
+  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -16,7 +18,51 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import { useAuth } from '../contexts/AuthContext';
 import { getMessages, sendMessage } from '../services/messagesService';
+import { getProfilesByIds } from '../services/profileService';
 import { supabase } from '../services/supabaseClient';
+
+
+function TypingIndicator() {
+  const [dots, setDots] = useState(1);
+  const opacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      Animated.sequence([
+        Animated.timing(opacity, {
+          toValue: 0.4,
+          duration: 120,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 120,
+          useNativeDriver: true,
+        }),
+      ]).start();
+
+      setDots((previous) => (previous % 3) + 1);
+    }, 450);
+
+    return () => {
+      clearInterval(interval);
+      opacity.stopAnimation();
+    };
+  }, [opacity]);
+
+  return (
+    <View style={styles.typingIndicator}>
+      <Text style={styles.typingText}>Пише</Text>
+      <Animated.Text
+        style={[styles.typingText, { opacity }]}
+      >
+        {'.'.repeat(dots)}
+      </Animated.Text>
+    </View>
+  );
+}
+
+
 
 export default function ChatScreen({ route }) {
   const { roomId, roomName } = route.params;
@@ -24,17 +70,19 @@ export default function ChatScreen({ route }) {
   const headerHeight = useHeaderHeight();
 
   const [messages, setMessages] = useState([]);
+  const [avatars, setAvatars] = useState({});
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [typingUsers, setTypingUsers] = useState({});
 
   const listRef = useRef(null);
+  const typingChannelRef = useRef(null);
+  const typingConnectedRef = useRef(false);
+  const lastTypingSentRef = useRef(0);
 
-  const scrollToLatest = () => {
-    listRef.current?.scrollToEnd({ animated: false });
-  };
-
+  // Зареждане на съобщенията от Supabase
   const loadMessages = useCallback(async () => {
     try {
       setError('');
@@ -54,42 +102,184 @@ export default function ChatScreen({ route }) {
     loadMessages();
   }, [loadMessages]);
 
+  // Realtime за нови съобщения
+  useEffect(() => {
+    const channel = supabase
+      .channel(`room-messages-${roomId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `room_id=eq.${roomId}`,
+        },
+        (payload) => {
+          const newMessage = payload.new;
 
-useEffect(() => {
-  const channel = supabase
-    .channel(`room-messages-${roomId}`)
-    .on(
-      'postgres_changes',
-      {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'messages',
-        filter: `room_id=eq.${roomId}`,
-      },
-      (payload) => {
-        const newMessage = payload.new;
+          setMessages((previous) => {
+            const exists = previous.some(
+              (message) => message.id === newMessage.id
+            );
 
-        setMessages((previous) => {
-          const exists = previous.some(
-            (message) => message.id === newMessage.id
-          );
+            if (exists) {
+              return previous;
+            }
 
-          if (exists) {
-            return previous;
+            return [...previous, newMessage];
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [roomId]);
+
+  // Realtime Broadcast за индикатора "Пише..."
+  useEffect(() => {
+    const channel = supabase
+      .channel(`room-typing-${roomId}`)
+      .on(
+        'broadcast',
+        { event: 'typing' },
+        ({ payload }) => {
+          if (
+            !payload?.userId ||
+            payload.userId === session?.user?.id
+          ) {
+            return;
           }
 
-          return [...previous, newMessage];
-        });
-      }
-    )
-    .subscribe();
+          setTypingUsers((previous) => {
+            const next = { ...previous };
 
-  return () => {
-    supabase.removeChannel(channel);
+            if (payload.isTyping) {
+              next[payload.userId] = Date.now();
+            } else {
+              delete next[payload.userId];
+            }
+
+            return next;
+          });
+        }
+      )
+      .subscribe((status) => {
+        typingConnectedRef.current = status === 'SUBSCRIBED';
+      });
+
+    typingChannelRef.current = channel;
+    setTypingUsers({});
+
+    // Премахваме стари сигнали след 4 секунди
+    const interval = setInterval(() => {
+      setTypingUsers((previous) => {
+        const now = Date.now();
+
+        const next = Object.fromEntries(
+          Object.entries(previous).filter(
+            ([, time]) => now - time < 4000
+          )
+        );
+
+        return Object.keys(next).length ===
+          Object.keys(previous).length
+          ? previous
+          : next;
+      });
+    }, 1000);
+
+    return () => {
+      clearInterval(interval);
+      typingConnectedRef.current = false;
+      typingChannelRef.current = null;
+      supabase.removeChannel(channel);
+    };
+  }, [roomId, session?.user?.id]);
+
+  // Изпращане на сигнал дали пишем
+  const broadcastTyping = (isTyping) => {
+    if (
+      !typingConnectedRef.current ||
+      !session?.user?.id
+    ) {
+      return;
+    }
+
+    const now = Date.now();
+
+    // Най-много един сигнал за писане в секунда
+    if (
+      isTyping &&
+      now - lastTypingSentRef.current < 1000
+    ) {
+      return;
+    }
+
+    lastTypingSentRef.current = isTyping ? now : 0;
+
+    typingChannelRef.current
+      ?.send({
+        type: 'broadcast',
+        event: 'typing',
+        payload: {
+          userId: session.user.id,
+          isTyping,
+        },
+      })
+      .catch((error) => {
+        console.log('Typing signal error:', error.message);
+      });
   };
-}, [roomId]);
 
+  const handleMessageChange = (text) => {
+    setMessageText(text);
+    broadcastTyping(text.trim().length > 0);
+  };
 
+  // Зареждане на профилните снимки
+  useEffect(() => {
+    let active = true;
+
+    const loadAvatars = async () => {
+      try {
+        const userIds = [
+          ...new Set(
+            messages.map((message) => message.user_id)
+          ),
+        ];
+
+        if (userIds.length === 0) {
+          return;
+        }
+
+        const profiles = await getProfilesByIds(userIds);
+
+        if (!active) {
+          return;
+        }
+
+        const avatarMap = {};
+
+        profiles.forEach((profile) => {
+          avatarMap[profile.id] = profile.avatar_url;
+        });
+
+        setAvatars(avatarMap);
+      } catch (err) {
+        console.log('Avatar loading error:', err.message);
+      }
+    };
+
+    loadAvatars();
+
+    return () => {
+      active = false;
+    };
+  }, [messages]);
+
+  // Изпращане на съобщение
   const handleSend = async () => {
     const text = messageText.trim();
 
@@ -102,20 +292,20 @@ useEffect(() => {
 
       const newMessage = await sendMessage(roomId, text);
 
-      
-setMessages((previous) => {
-  const exists = previous.some(
-    (message) => message.id === newMessage.id
-  );
+      setMessages((previous) => {
+        const exists = previous.some(
+          (message) => message.id === newMessage.id
+        );
 
-  if (exists) {
-    return previous;
-  }
+        if (exists) {
+          return previous;
+        }
 
-  return [...previous, newMessage];
-});
+        return [...previous, newMessage];
+      });
 
       setMessageText('');
+      broadcastTyping(false);
     } catch (err) {
       Alert.alert(
         'Грешка',
@@ -126,36 +316,71 @@ setMessages((previous) => {
     }
   };
 
+  // Визуализация на съобщение
   const renderMessage = ({ item }) => {
     const isMine = item.user_id === session?.user?.id;
+    const avatarUrl = avatars[item.user_id];
+
+    const avatar = (
+      <View style={styles.messageAvatar}>
+        {avatarUrl ? (
+          <Image
+            source={{ uri: avatarUrl }}
+            style={styles.messageAvatarImage}
+          />
+        ) : (
+          <Text style={styles.messageAvatarFallback}>
+            👤
+          </Text>
+        )}
+      </View>
+    );
 
     return (
       <View
         style={[
-          styles.messageBubble,
-          isMine ? styles.myMessage : styles.otherMessage,
+          styles.messageRow,
+          isMine
+            ? styles.myMessageRow
+            : styles.otherMessageRow,
         ]}
       >
-        <Text
-          style={[
-            styles.messageContent,
-            isMine && styles.myMessageText,
-          ]}
-        >
-          {item.content}
-        </Text>
+        {!isMine && avatar}
 
-        <Text
+        <View
           style={[
-            styles.messageTime,
-            isMine && styles.myMessageTime,
+            styles.messageBubble,
+            isMine
+              ? styles.myMessage
+              : styles.otherMessage,
           ]}
         >
-          {new Date(item.created_at).toLocaleTimeString('bg-BG', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-        </Text>
+          <Text
+            style={[
+              styles.messageContent,
+              isMine && styles.myMessageText,
+            ]}
+          >
+            {item.content}
+          </Text>
+
+          <Text
+            style={[
+              styles.messageTime,
+              isMine && styles.myMessageTime,
+            ]}
+          >
+            {new Date(item.created_at).toLocaleTimeString(
+              'bg-BG',
+              {
+                hour: '2-digit',
+                minute: '2-digit',
+              }
+            )}
+          </Text>
+        </View>
+
+        {isMine && avatar}
       </View>
     );
   };
@@ -175,38 +400,40 @@ setMessages((previous) => {
           style={styles.loader}
         />
       ) : (
-       
-<FlatList
-  inverted
-  ref={listRef}
-  data={[...messages].reverse()}
-
+        <FlatList
+          inverted
+          ref={listRef}
+          data={[...messages].reverse()}
           keyExtractor={(item) => item.id}
           renderItem={renderMessage}
           style={styles.messageList}
           contentContainerStyle={styles.messageListContent}
           keyboardShouldPersistTaps="handled"
-          
-onContentSizeChange={() => {
-  listRef.current?.scrollToOffset({
-    offset: 0,
-    animated: false,
-  });
-}}
-
+          onContentSizeChange={() => {
+            listRef.current?.scrollToOffset({
+              offset: 0,
+              animated: false,
+            });
+          }}
           ListEmptyComponent={
             <Text style={styles.emptyText}>
-              {error || 'Все още няма съобщения. Напиши първото!'}
+              {error ||
+                'Все още няма съобщения. Напиши първото!'}
             </Text>
           }
         />
       )}
 
+    {Object.keys(typingUsers).length > 0 && (
+  <TypingIndicator />
+)}
+
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.input}
           value={messageText}
-          onChangeText={setMessageText}
+          onChangeText={handleMessageChange}
+          onBlur={() => broadcastTyping(false)}
           placeholder="Напиши съобщение..."
           multiline
           maxLength={1000}
@@ -257,11 +484,11 @@ const styles = StyleSheet.create({
   },
 
   messageListContent: {
-  padding: 12,
-},
+    padding: 12,
+  },
 
   messageBubble: {
-    maxWidth: '80%',
+    maxWidth: '76%',
     borderRadius: 12,
     padding: 10,
     marginBottom: 8,
@@ -304,6 +531,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 
+ typingIndicator: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  paddingHorizontal: 14,
+  paddingVertical: 4,
+},
+
+typingText: {
+  color: '#64748b',
+  fontSize: 13,
+  fontStyle: 'italic',
+},
+
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -342,4 +582,40 @@ const styles = StyleSheet.create({
   disabledButton: {
     opacity: 0.5,
   },
+
+  messageRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    marginBottom: 8,
+    gap: 7,
+  },
+
+  myMessageRow: {
+    justifyContent: 'flex-end',
+  },
+
+  otherMessageRow: {
+    justifyContent: 'flex-start',
+  },
+
+  messageAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#dbeafe',
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  messageAvatarImage: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+
+  messageAvatarFallback: {
+    fontSize: 17,
+  },
 });
+

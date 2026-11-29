@@ -27,8 +27,27 @@ export default function CreateRoomScreen({ navigation }) {
   const [level, setLevel] = useState('A1');
   const [loading, setLoading] = useState(false);
 
-  const handleCreate = async () => {
-    const cleanName = name.trim();
+  
+const handleCreate = async () => {
+  const cleanName = name.trim().replace(/\s+/g, ' ');
+  const cleanDescription = description.trim();
+
+  if (name.length > 0 && cleanName.length === 0) {
+    Alert.alert(
+      'Невалидно име',
+      'Името не може да съдържа само интервали.'
+    );
+    return;
+  }
+
+  if (description.length > 0 && cleanDescription.length === 0) {
+    Alert.alert(
+      'Невалидно описание',
+      'Описанието не може да съдържа само интервали.'
+    );
+    return;
+  }
+
 
     if (cleanName.length < 3 || cleanName.length > 80) {
       Alert.alert(
@@ -49,12 +68,12 @@ export default function CreateRoomScreen({ navigation }) {
     try {
       setLoading(true);
 
-      await createRoom({
-        name: cleanName,
-        description,
-        language,
-        level,
-      });
+     await createRoom({
+  name: cleanName,
+  description: cleanDescription,
+  language,
+  level,
+});
 
       Alert.alert(
         'Успешно',

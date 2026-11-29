@@ -36,13 +36,47 @@ export default function RegisterScreen({ onLogin }) {
       return;
     }
 
-    if (password.length < 6) {
-      Alert.alert(
-        'Грешка',
-        'Паролата трябва да е поне 6 символа.'
-      );
-      return;
-    }
+   
+if (password.length < 8) {
+  Alert.alert(
+    'Невалидна парола',
+    'Паролата трябва да съдържа поне 8 символа.'
+  );
+  return;
+}
+
+if (!/[a-z]/.test(password)) {
+  Alert.alert(
+    'Невалидна парола',
+    'Паролата трябва да съдържа поне една малка латинска буква.'
+  );
+  return;
+}
+
+if (!/[A-Z]/.test(password)) {
+  Alert.alert(
+    'Невалидна парола',
+    'Паролата трябва да съдържа поне една главна латинска буква.'
+  );
+  return;
+}
+
+if (!/[0-9]/.test(password)) {
+  Alert.alert(
+    'Невалидна парола',
+    'Паролата трябва да съдържа поне една цифра.'
+  );
+  return;
+}
+
+if (password !== password.trim()) {
+  Alert.alert(
+    'Невалидна парола',
+    'Паролата не трябва да започва или завършва с интервал.'
+  );
+  return;
+}
+
 
     if (password !== confirmPassword) {
       Alert.alert(
@@ -110,12 +144,16 @@ export default function RegisterScreen({ onLogin }) {
 
         <TextInput
           style={styles.input}
-          placeholder="Парола (минимум 6 символа)"
+          placeholder="Парола (мин. 8 символа, A-z, 0-9)"
           secureTextEntry
           autoComplete="new-password"
           value={password}
           onChangeText={setPassword}
         />
+
+        <Text style={styles.passwordHint}>
+  Минимум 8 символа, главна и малка латинска буква и цифра.
+</Text>
 
         <TextInput
           style={styles.input}
@@ -226,4 +264,11 @@ button: {
     color: '#2563eb',
     fontSize: 15,
   },
+
+  passwordHint: {
+  fontSize: 12,
+  color: '#64748b',
+  marginBottom: 10,
+  lineHeight: 18,
+},
 });
