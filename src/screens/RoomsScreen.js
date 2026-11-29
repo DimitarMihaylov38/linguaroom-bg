@@ -40,11 +40,12 @@ export default function RoomsScreen({ navigation }) {
     }, [loadRooms])
   );
 
-  const handleRefresh = () => {
-  Alert.alert('Проверка', 'Издърпването надолу работи!');
+
+const handleRefresh = () => {
   setRefreshing(true);
   loadRooms();
 };
+
 
 
 const renderRoom = ({ item }) => (

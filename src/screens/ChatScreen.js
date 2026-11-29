@@ -7,6 +7,7 @@ import {
   FlatList,
   Image,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -76,6 +77,7 @@ export default function ChatScreen({ route }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [typingUsers, setTypingUsers] = useState({});
+  const [showTypingIndicator, setShowTypingIndicator] = useState(true);
 
   const listRef = useRef(null);
   const typingChannelRef = useRef(null);
@@ -393,6 +395,26 @@ export default function ChatScreen({ route }) {
     >
       <Text style={styles.roomTitle}>{roomName}</Text>
 
+<View style={styles.typingSettingRow}>
+  <Text style={styles.typingSettingText}>
+    Показвай кой пише
+  </Text>
+
+  <Switch
+    value={showTypingIndicator}
+    onValueChange={setShowTypingIndicator}
+    trackColor={{
+      false: '#cbd5e1',
+      true: '#93c5fd',
+    }}
+    thumbColor={
+      showTypingIndicator ? '#2563eb' : '#f1f5f9'
+    }
+    accessibilityLabel="Показвай кой пише"
+  />
+</View>
+
+
       {loading ? (
         <ActivityIndicator
           size="large"
@@ -424,9 +446,12 @@ export default function ChatScreen({ route }) {
         />
       )}
 
-    {Object.keys(typingUsers).length > 0 && (
-  <TypingIndicator />
-)}
+ 
+{showTypingIndicator &&
+  Object.keys(typingUsers).length > 0 && (
+    <TypingIndicator />
+  )}
+
 
       <View style={styles.inputContainer}>
         <TextInput
@@ -617,5 +642,23 @@ typingText: {
   messageAvatarFallback: {
     fontSize: 17,
   },
+
+
+typingSettingRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  backgroundColor: '#ffffff',
+  paddingHorizontal: 14,
+  paddingVertical: 3,
+  borderBottomWidth: 1,
+  borderBottomColor: '#e2e8f0',
+},
+
+typingSettingText: {
+  fontSize: 13,
+  color: '#475569',
+},
+
 });
 
