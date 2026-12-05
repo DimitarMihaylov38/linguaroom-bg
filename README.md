@@ -4,23 +4,32 @@ LinguaRoom BG is a mobile app for people learning English or German. Users can c
 
 **Android APK:** [Download / install LinguaRoom BG](https://expo.dev/accounts/dimitarmihaylov38/projects/linguaroom-bg/builds/60646c72-50b8-40da-b726-8434042eca8e)
 
+
 ## Run locally
 
-Requirements: Node.js, npm, Expo Go, and a Supabase project configured for the app.
+Requirements: Node.js, npm, Expo Go, and a Supabase project.
+
+Install the dependencies:
 
 ```bash
 npm install
+```
+
+Start the app:
+
+```bash
 npx expo start --tunnel
 ```
 
-Create a `.env` file with your Supabase configuration:
+Create a `.env` file in the project folder:
 
 ```env
 EXPO_PUBLIC_SUPABASE_URL=your_supabase_url
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 ```
 
-Scan the QR code with Expo Go. The Android APK can also run without Expo Go.
+Scan the QR code with Expo Go. The Android APK also works without Expo Go.
+
 
 ## Tech stack
 
